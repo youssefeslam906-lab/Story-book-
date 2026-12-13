@@ -116,6 +116,7 @@ const chunkUpload = multer({
 app.use(express.json({ limit: '6mb' }));
 
 const DIST_SNAPSHOT_PATH = path.resolve(process.cwd(), 'dist', 'data', 'saved-book.json');
+const PUBLIC_UPLOADS_DIR = path.resolve(process.cwd(), 'public', 'uploads');
 const DIST_UPLOADS_DIR = path.resolve(process.cwd(), 'dist', 'uploads');
 
 app.get('/api/book-snapshot', async (_req, res) => {
@@ -179,6 +180,9 @@ const uploadsStaticOptions = {
   },
 };
 app.use('/uploads', express.static(UPLOADS_DIR, uploadsStaticOptions));
+if (fs.existsSync(PUBLIC_UPLOADS_DIR)) {
+  app.use('/uploads', express.static(PUBLIC_UPLOADS_DIR, uploadsStaticOptions));
+}
 if (fs.existsSync(DIST_UPLOADS_DIR)) {
   app.use('/uploads', express.static(DIST_UPLOADS_DIR, uploadsStaticOptions));
 }

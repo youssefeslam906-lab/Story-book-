@@ -7,7 +7,6 @@ import { BookSpread } from './components/BookSpread';
 import { LightboxModal } from './components/LightboxModal';
 import { STARTER_BOOK, STARTER_PAGES } from './data/starterBook';
 import {
-  createBookWithPages,
   fetchBookById,
   fetchUserBook,
 } from './lib/bookService';
@@ -146,100 +145,52 @@ function LoveMemoryBookApp() {
         return;
       }
 
+      if (hasLocalDraft()) {
+        const local = loadLocalBook();
+        void persistBookSnapshot(local.book, local.pages);
+        if (!cancelled) {
+          setBook(local.book);
+          setPages(local.pages);
+          setIsCloudSynced(false);
+          setIsLoadingBook(false);
+        }
+        return;
+      }
+
+      const remoteSnapshot = await fetchBookSnapshot();
+      if (cancelled) return;
+      if (remoteSnapshot) {
+        saveLocalBook(remoteSnapshot.book, remoteSnapshot.pages);
+        setBook(remoteSnapshot.book);
+        setPages(remoteSnapshot.pages);
+        setIsCloudSynced(false);
+        setIsLoadingBook(false);
+        return;
+      }
+
       if (user) {
         try {
           const existing = await fetchUserBook(user.uid);
           if (cancelled) return;
           if (existing) {
             saveLocalBook(existing.book, existing.pages);
-            void persistBookSnapshot(existing.book, existing.pages);
             setBook(existing.book);
             setPages(existing.pages);
             setIsCloudSynced(true);
-          } else {
-            const local = loadLocalBook();
-            const safeSignatureUrl =
-              local.book.signatureUrl && !local.book.signatureUrl.startsWith('data:')
-                ? local.book.signatureUrl
-                : local.book.signatureUrl
-                  ? '/uploads/saved-signature.jpg'
-                  : '';
-            const created = await createBookWithPages(
-              user.uid,
-              {
-                title: local.book.title,
-                subtitle: local.book.subtitle,
-                coupleNames: local.book.coupleNames,
-                startDate: local.book.startDate,
-                coverTheme: local.book.coverTheme,
-                coverImageUrl: local.book.coverImageUrl || '',
-                isPublic: false,
-                closingTitle: local.book.closingTitle || '',
-                closingMessage: local.book.closingMessage || '',
-                signatureUrl: safeSignatureUrl,
-              },
-              local.pages.map((p, idx) => ({
-                title: p.title,
-                caption: p.caption,
-                memoryDate: p.memoryDate,
-                location: p.location,
-                mediaType: p.mediaType,
-                mediaUrl: p.mediaUrl,
-                orderIndex: idx,
-                isFavorite: p.isFavorite,
-              }))
-            );
-            if (!cancelled) {
-              saveLocalBook(created.book, created.pages);
-              void persistBookSnapshot(created.book, created.pages);
-              setBook(created.book);
-              setPages(created.pages);
-              setIsCloudSynced(true);
-            }
+            setIsLoadingBook(false);
+            return;
           }
         } catch {
-          if (cancelled) return;
-          if (hasLocalDraft()) {
-            const local = loadLocalBook();
-            setBook(local.book);
-            setPages(local.pages);
-          } else {
-            const remoteSnapshot = await fetchBookSnapshot();
-            if (!cancelled && remoteSnapshot) {
-              saveLocalBook(remoteSnapshot.book, remoteSnapshot.pages);
-              setBook(remoteSnapshot.book);
-              setPages(remoteSnapshot.pages);
-            }
-          }
-          if (!cancelled) setIsCloudSynced(false);
-        } finally {
-          if (!cancelled) setIsLoadingBook(false);
+          // Fall back cleanly to curated starter book
         }
-      } else {
-        if (hasLocalDraft()) {
-          const local = loadLocalBook();
-          void persistBookSnapshot(local.book, local.pages);
-          if (!cancelled) {
-            setBook(local.book);
-            setPages(local.pages);
-            setIsCloudSynced(false);
-            setIsLoadingBook(false);
-          }
-        } else {
-          const remoteSnapshot = await fetchBookSnapshot();
-          if (cancelled) return;
-          if (remoteSnapshot) {
-            saveLocalBook(remoteSnapshot.book, remoteSnapshot.pages);
-            setBook(remoteSnapshot.book);
-            setPages(remoteSnapshot.pages);
-          } else {
-            const local = loadLocalBook();
-            setBook(local.book);
-            setPages(local.pages);
-          }
-          setIsCloudSynced(false);
-          setIsLoadingBook(false);
-        }
+      }
+
+      if (!cancelled) {
+        const local = loadLocalBook();
+        setBook(local.book);
+        setPages(local.pages);
+        setIsCloudSynced(false);
+        setIsLoadingBook(false);
       }
     }
 

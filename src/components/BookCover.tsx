@@ -134,7 +134,7 @@ export function BookCover({
                         <img
                           src={book.coverImageUrl}
                           alt={book.title}
-                          referrerPolicy="no-referrer"
+                          referrerPolicy={book.coverImageUrl.startsWith('http') ? 'no-referrer' : undefined}
                           className="w-full h-full object-cover"
                         />
                       </div>
