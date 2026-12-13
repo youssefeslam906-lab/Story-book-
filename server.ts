@@ -179,12 +179,21 @@ const uploadsStaticOptions = {
     }
   },
 };
+const PUBLIC_ASSETS_AISTUDIO_DIR = path.resolve(process.cwd(), 'public', 'assets', 'aistudio');
+const DIST_ASSETS_AISTUDIO_DIR = path.resolve(process.cwd(), 'dist', 'assets', 'aistudio');
+
 app.use('/uploads', express.static(UPLOADS_DIR, uploadsStaticOptions));
 if (fs.existsSync(PUBLIC_UPLOADS_DIR)) {
   app.use('/uploads', express.static(PUBLIC_UPLOADS_DIR, uploadsStaticOptions));
 }
 if (fs.existsSync(DIST_UPLOADS_DIR)) {
   app.use('/uploads', express.static(DIST_UPLOADS_DIR, uploadsStaticOptions));
+}
+if (fs.existsSync(PUBLIC_ASSETS_AISTUDIO_DIR)) {
+  app.use('/assets/aistudio', express.static(PUBLIC_ASSETS_AISTUDIO_DIR, { acceptRanges: true, maxAge: '7d' }));
+}
+if (fs.existsSync(DIST_ASSETS_AISTUDIO_DIR)) {
+  app.use('/assets/aistudio', express.static(DIST_ASSETS_AISTUDIO_DIR, { acceptRanges: true, maxAge: '7d' }));
 }
 
 app.post('/api/upload', (req, res) => {

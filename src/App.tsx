@@ -15,7 +15,7 @@ import { BookData, MemoryPageData, VALID_ID_PATTERN } from './types/memory';
 type ViewMode = 'cover' | 'book';
 
 const LOCAL_STORAGE_KEY = 'love_memory_book_draft_v1';
-const OPENING_SONG_SRC = '/assets/aistudio/VID-20261213-WA0010_7557ee18.mp4';
+const OPENING_SONG_SRC = '/assets/aistudio/opening-song.mp3';
 
 function loadLocalBook(): { book: BookData; pages: MemoryPageData[] } {
   try {
@@ -94,7 +94,7 @@ function LoveMemoryBookApp() {
   );
 
   const [zoomPage, setZoomPage] = useState<MemoryPageData | null>(null);
-  const songRef = useRef<HTMLVideoElement | null>(null);
+  const songRef = useRef<HTMLAudioElement | null>(null);
 
   const sharedBookId = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
@@ -205,25 +205,36 @@ function LoveMemoryBookApp() {
   const startOpeningSong = (restart = false) => {
     const songEl = songRef.current;
     if (!songEl) return;
-    if (restart) {
-      songEl.currentTime = 0;
+    if (restart && songEl.currentTime > 0.2) {
+      try {
+        songEl.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata is loaded
+      }
     }
     songEl.muted = false;
-    songEl.volume = 0.85;
-    songEl.play().catch(() => {});
+    songEl.volume = 0.9;
+    const playPromise = songEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {});
+    }
   };
 
   const handleOpenBook = () => {
+    startOpeningSong(true);
     setSpreadIndex(0);
     setViewMode('book');
-    startOpeningSong(true);
   };
 
   const handleBackToCover = () => {
     const songEl = songRef.current;
     if (songEl) {
       songEl.pause();
-      songEl.currentTime = 0;
+      try {
+        songEl.currentTime = 0;
+      } catch {
+        // Ignore seek errors
+      }
     }
     setViewMode('cover');
   };
@@ -233,24 +244,34 @@ function LoveMemoryBookApp() {
     const songEl = songRef.current;
     if (!songEl || !songEl.paused) return;
 
-    let unlocked = false;
     const tryUnlock = () => {
-      if (unlocked) return;
-      unlocked = true;
-      startOpeningSong(false);
+      if (!songEl.paused) {
+        cleanup();
+        return;
+      }
+      songEl.muted = false;
+      songEl.volume = 0.9;
+      songEl
+        .play()
+        .then(() => {
+          cleanup();
+        })
+        .catch(() => {});
     };
 
-    songEl.muted = false;
-    songEl.volume = 0.85;
-    songEl.play().catch(() => {
-      window.addEventListener('pointerdown', tryUnlock, { once: true });
-      window.addEventListener('keydown', tryUnlock, { once: true });
-    });
-
-    return () => {
+    const cleanup = () => {
       window.removeEventListener('pointerdown', tryUnlock);
+      window.removeEventListener('touchstart', tryUnlock);
+      window.removeEventListener('click', tryUnlock);
       window.removeEventListener('keydown', tryUnlock);
     };
+
+    window.addEventListener('pointerdown', tryUnlock, { passive: true });
+    window.addEventListener('touchstart', tryUnlock, { passive: true });
+    window.addEventListener('click', tryUnlock);
+    window.addEventListener('keydown', tryUnlock);
+
+    return cleanup;
   }, [viewMode]);
 
   const handleCreateOwnBook = () => {
@@ -318,14 +339,12 @@ function LoveMemoryBookApp() {
         )}
       </main>
 
-      <video
+      <audio
         ref={songRef}
         src={OPENING_SONG_SRC}
         loop
         preload="auto"
-        playsInline
         aria-hidden="true"
-        className="fixed bottom-0 right-0 w-px h-px opacity-0 pointer-events-none"
       />
 
       <LightboxModal page={zoomPage} onClose={() => setZoomPage(null)} />
