@@ -33,11 +33,48 @@ function loadLocalBook(): { book: BookData; pages: MemoryPageData[] } {
   return { book: STARTER_BOOK, pages: STARTER_PAGES };
 }
 
+function hasLocalDraft(): boolean {
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { book?: BookData; pages?: MemoryPageData[] };
+    return Boolean(parsed.book && Array.isArray(parsed.pages));
+  } catch {
+    return false;
+  }
+}
+
 function saveLocalBook(book: BookData, pages: MemoryPageData[]) {
   try {
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ book, pages }));
   } catch {
     // Ignore storage quota errors in private browsing
+  }
+}
+
+async function persistBookSnapshot(book: BookData, pages: MemoryPageData[]) {
+  try {
+    await fetch('/api/book-snapshot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ book, pages }),
+    });
+  } catch {
+    // Best-effort server backup
+  }
+}
+
+async function fetchBookSnapshot(): Promise<{ book: BookData; pages: MemoryPageData[] } | null> {
+  try {
+    const res = await fetch('/api/book-snapshot');
+    if (!res.ok) return null;
+    const data = (await res.json()) as { book?: BookData; pages?: MemoryPageData[] };
+    if (data.book && Array.isArray(data.pages)) {
+      return { book: data.book, pages: data.pages };
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -114,6 +151,7 @@ function LoveMemoryBookApp() {
         if (cancelled) return;
         if (existing) {
           saveLocalBook(existing.book, existing.pages);
+          void persistBookSnapshot(existing.book, existing.pages);
           setBook(existing.book);
           setPages(existing.pages);
           setIsCloudSynced(true);
@@ -146,6 +184,7 @@ function LoveMemoryBookApp() {
           );
           if (!cancelled) {
             saveLocalBook(created.book, created.pages);
+            void persistBookSnapshot(created.book, created.pages);
             setBook(created.book);
             setPages(created.pages);
             setIsCloudSynced(true);
@@ -153,10 +192,27 @@ function LoveMemoryBookApp() {
         }
         if (!cancelled) setIsLoadingBook(false);
       } else {
-        const local = loadLocalBook();
-        if (!cancelled) {
-          setBook(local.book);
-          setPages(local.pages);
+        if (hasLocalDraft()) {
+          const local = loadLocalBook();
+          void persistBookSnapshot(local.book, local.pages);
+          if (!cancelled) {
+            setBook(local.book);
+            setPages(local.pages);
+            setIsCloudSynced(false);
+            setIsLoadingBook(false);
+          }
+        } else {
+          const remoteSnapshot = await fetchBookSnapshot();
+          if (cancelled) return;
+          if (remoteSnapshot) {
+            saveLocalBook(remoteSnapshot.book, remoteSnapshot.pages);
+            setBook(remoteSnapshot.book);
+            setPages(remoteSnapshot.pages);
+          } else {
+            const local = loadLocalBook();
+            setBook(local.book);
+            setPages(local.pages);
+          }
           setIsCloudSynced(false);
           setIsLoadingBook(false);
         }

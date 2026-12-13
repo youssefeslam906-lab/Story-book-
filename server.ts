@@ -9,12 +9,17 @@ const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
 const TMP_CHUNKS_DIR = path.join(UPLOADS_DIR, 'tmp');
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const SNAPSHOT_PATH = path.join(DATA_DIR, 'saved-book.json');
 
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 if (!fs.existsSync(TMP_CHUNKS_DIR)) {
   fs.mkdirSync(TMP_CHUNKS_DIR, { recursive: true });
+}
+if (!fs.existsSync(DATA_DIR)) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
 const IMAGE_EXTENSIONS = new Set([
@@ -108,7 +113,49 @@ const chunkUpload = multer({
   },
 });
 
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '6mb' }));
+
+app.get('/api/book-snapshot', async (_req, res) => {
+  try {
+    if (!fs.existsSync(SNAPSHOT_PATH)) {
+      res.status(404).json({ exists: false });
+      return;
+    }
+    const raw = await fs.promises.readFile(SNAPSHOT_PATH, 'utf8');
+    const parsed = JSON.parse(raw) as { book?: unknown; pages?: unknown };
+    if (!parsed?.book || !Array.isArray(parsed?.pages)) {
+      res.status(404).json({ exists: false });
+      return;
+    }
+    res.json({ book: parsed.book, pages: parsed.pages });
+  } catch {
+    res.status(500).json({ error: 'تعذر قراءة النسخة المحفوظة.' });
+  }
+});
+
+app.post('/api/book-snapshot', async (req, res) => {
+  try {
+    const body = req.body as { book?: Record<string, unknown>; pages?: unknown[] };
+    if (
+      !body ||
+      !body.book ||
+      typeof body.book !== 'object' ||
+      typeof body.book.title !== 'string' ||
+      !Array.isArray(body.pages)
+    ) {
+      res.status(400).json({ error: 'بيانات الكتاب غير صالحة.' });
+      return;
+    }
+    await fs.promises.writeFile(
+      SNAPSHOT_PATH,
+      JSON.stringify({ book: body.book, pages: body.pages }, null, 2),
+      'utf8'
+    );
+    res.json({ ok: true });
+  } catch {
+    res.status(500).json({ error: 'تعذر حفظ نسخة الكتاب.' });
+  }
+});
 
 // Serve uploaded photos & videos with range support for video seeking
 app.use(

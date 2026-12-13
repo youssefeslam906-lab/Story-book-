@@ -25,6 +25,15 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          const uploadsDir = path.resolve(__dirname, 'uploads');
+          const distUploads = path.resolve(distDir, 'uploads');
+          if (fs.existsSync(distDir) && fs.existsSync(uploadsDir)) {
+            fs.cpSync(uploadsDir, distUploads, {
+              recursive: true,
+              force: true,
+              filter: (src) => !src.includes(`${path.sep}tmp`),
+            });
+          }
         },
       },
     ],
