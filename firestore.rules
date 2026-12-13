@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidBook(data) {
+      return data.keys().hasAll([
+        'title',
+        'subtitle',
+        'coupleNames',
+        'startDate',
+        'coverTheme',
+        'ownerId',
+        'isPublic',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'title',
+        'subtitle',
+        'coupleNames',
+        'startDate',
+        'coverTheme',
+        'coverImageUrl',
+        'ownerId',
+        'isPublic',
+        'closingTitle',
+        'closingMessage',
+        'signatureUrl',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+      && data.subtitle is string && data.subtitle.size() <= 160
+      && data.coupleNames is string && data.coupleNames.size() >= 1 && data.coupleNames.size() <= 100
+      && data.startDate is string && data.startDate.size() <= 60
+      && data.coverTheme is string && data.coverTheme.size() <= 20 && data.coverTheme in ['burgundy', 'espresso', 'sage', 'midnight']
+      && (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() <= 1000))
+      && isValidId(data.ownerId)
+      && data.isPublic is bool
+      && (!('closingTitle' in data) || (data.closingTitle is string && data.closingTitle.size() <= 120))
+      && (!('closingMessage' in data) || (data.closingMessage is string && data.closingMessage.size() <= 3000))
+      && (!('signatureUrl' in data) || (data.signatureUrl is string && data.signatureUrl.size() <= 1000))
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMemoryPage(data, bookId) {
+      return data.keys().hasAll([
+        'bookId',
+        'ownerId',
+        'title',
+        'caption',
+        'memoryDate',
+        'location',
+        'mediaType',
+        'mediaUrl',
+        'orderIndex',
+        'isFavorite',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'bookId',
+        'ownerId',
+        'title',
+        'caption',
+        'memoryDate',
+        'location',
+        'mediaType',
+        'mediaUrl',
+        'orderIndex',
+        'isFavorite',
+        'createdAt',
+        'updatedAt'
+      ])
+      && isValidId(data.bookId) && data.bookId == bookId
+      && isValidId(data.ownerId)
+      && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+      && data.caption is string && data.caption.size() <= 2000
+      && data.memoryDate is string && data.memoryDate.size() <= 60
+      && data.location is string && data.location.size() <= 100
+      && data.mediaType is string && data.mediaType.size() <= 10 && data.mediaType in ['image', 'video']
+      && data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 1000
+      && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 10000
+      && data.isFavorite is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function parentBookExists(bookId) {
+      return exists(/databases/$(database)/documents/books/$(bookId));
+    }
+
+    function getParentBook(bookId) {
+      return get(/databases/$(database)/documents/books/$(bookId)).data;
+    }
+
+    match /books/{bookId} {
+      allow get: if isValidId(bookId) && (
+        existing().isPublic == true ||
+        (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(bookId)
+        && isValidBook(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(bookId)
+        && isValidBook(incoming())
+        && existing().ownerId == request.auth.uid
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'coupleNames', 'startDate', 'coverTheme', 'coverImageUrl', 'isPublic', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['coverImageUrl', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['isPublic', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['closingTitle', 'closingMessage', 'signatureUrl', 'updatedAt'])
+        );
+
+      allow delete: if isVerified()
+        && isValidId(bookId)
+        && existing().ownerId == request.auth.uid;
+
+      match /pages/{pageId} {
+        allow get: if isValidId(bookId)
+          && isValidId(pageId)
+          && parentBookExists(bookId)
+          && (
+            getParentBook(bookId).isPublic == true ||
+            (isSignedIn() && getParentBook(bookId).ownerId == request.auth.uid)
+          );
+
+        allow list: if isValidId(bookId)
+          && parentBookExists(bookId)
+          && (
+            getParentBook(bookId).isPublic == true ||
+            (isSignedIn() && existing().ownerId == request.auth.uid && getParentBook(bookId).ownerId == request.auth.uid)
+          );
+
+        allow create: if isVerified()
+          && isValidId(bookId)
+          && isValidId(pageId)
+          && isValidMemoryPage(incoming(), bookId)
+          && incoming().ownerId == request.auth.uid
+          && parentBookExists(bookId)
+          && getParentBook(bookId).ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isValidId(bookId)
+          && isValidId(pageId)
+          && isValidMemoryPage(incoming(), bookId)
+          && existing().ownerId == request.auth.uid
+          && parentBookExists(bookId)
+          && getParentBook(bookId).ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().bookId == existing().bookId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'memoryDate', 'location', 'mediaType', 'mediaUrl', 'orderIndex', 'isFavorite', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['isFavorite', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'updatedAt'])
+          );
+
+        allow delete: if isVerified()
+          && isValidId(bookId)
+          && isValidId(pageId)
+          && existing().ownerId == request.auth.uid
+          && parentBookExists(bookId)
+          && getParentBook(bookId).ownerId == request.auth.uid;
+      }
+    }
+  }
+}

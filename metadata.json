@@ -1,0 +1,6 @@
+{
+  "name": "كتاب ذكرياتنا",
+  "description": "كتاب ذكريات حب تفاعلي يضم الصور والفيديوهات والرسائل القلبية في كل صفحة.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
