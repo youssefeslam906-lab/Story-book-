@@ -19,13 +19,14 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const rootDir = import.meta.dirname;
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
-          const uploadsDir = path.resolve(__dirname, 'uploads');
+          const uploadsDir = path.resolve(rootDir, 'uploads');
           const distUploads = path.resolve(distDir, 'uploads');
           if (fs.existsSync(distDir) && fs.existsSync(uploadsDir)) {
             fs.cpSync(uploadsDir, distUploads, {
@@ -34,12 +35,17 @@ export default defineConfig(() => {
               filter: (src) => !src.includes(`${path.sep}tmp`),
             });
           }
+          const dataDir = path.resolve(rootDir, 'data');
+          const distDataDir = path.resolve(distDir, 'data');
+          if (fs.existsSync(distDir) && fs.existsSync(dataDir)) {
+            fs.cpSync(dataDir, distDataDir, {recursive: true, force: true});
+          }
         },
       },
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

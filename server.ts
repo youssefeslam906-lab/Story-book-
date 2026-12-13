@@ -115,13 +115,21 @@ const chunkUpload = multer({
 
 app.use(express.json({ limit: '6mb' }));
 
+const DIST_SNAPSHOT_PATH = path.resolve(process.cwd(), 'dist', 'data', 'saved-book.json');
+const DIST_UPLOADS_DIR = path.resolve(process.cwd(), 'dist', 'uploads');
+
 app.get('/api/book-snapshot', async (_req, res) => {
   try {
-    if (!fs.existsSync(SNAPSHOT_PATH)) {
+    const targetPath = fs.existsSync(SNAPSHOT_PATH)
+      ? SNAPSHOT_PATH
+      : fs.existsSync(DIST_SNAPSHOT_PATH)
+        ? DIST_SNAPSHOT_PATH
+        : null;
+    if (!targetPath) {
       res.status(404).json({ exists: false });
       return;
     }
-    const raw = await fs.promises.readFile(SNAPSHOT_PATH, 'utf8');
+    const raw = await fs.promises.readFile(targetPath, 'utf8');
     const parsed = JSON.parse(raw) as { book?: unknown; pages?: unknown };
     if (!parsed?.book || !Array.isArray(parsed?.pages)) {
       res.status(404).json({ exists: false });
@@ -158,21 +166,22 @@ app.post('/api/book-snapshot', async (req, res) => {
 });
 
 // Serve uploaded photos & videos with range support for video seeking
-app.use(
-  '/uploads',
-  express.static(UPLOADS_DIR, {
-    acceptRanges: true,
-    maxAge: '7d',
-    setHeaders: (res, filePath) => {
-      const ext = path.extname(filePath).toLowerCase();
-      if (ext === '.m4v') {
-        res.setHeader('Content-Type', 'video/mp4');
-      } else if (ext === '.mov') {
-        res.setHeader('Content-Type', 'video/quicktime');
-      }
-    },
-  })
-);
+const uploadsStaticOptions = {
+  acceptRanges: true,
+  maxAge: '7d',
+  setHeaders: (res: express.Response, filePath: string) => {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.m4v') {
+      res.setHeader('Content-Type', 'video/mp4');
+    } else if (ext === '.mov') {
+      res.setHeader('Content-Type', 'video/quicktime');
+    }
+  },
+};
+app.use('/uploads', express.static(UPLOADS_DIR, uploadsStaticOptions));
+if (fs.existsSync(DIST_UPLOADS_DIR)) {
+  app.use('/uploads', express.static(DIST_UPLOADS_DIR, uploadsStaticOptions));
+}
 
 app.post('/api/upload', (req, res) => {
   upload.single('file')(req, res, (err) => {
